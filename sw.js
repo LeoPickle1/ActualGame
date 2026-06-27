@@ -1,4 +1,4 @@
-const CACHE_NAME = "top-hat-tussle-iphone-v1";
+const CACHE_NAME = "top-hat-tussle-iphone-v2-mobile-controls";
 const ASSETS = ["./", "./index.html", "./manifest.json", "./icon.svg"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(ASSETS)));

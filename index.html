@@ -452,6 +452,96 @@
       .playerHud { min-width: 0; }
       #controls, #tip { display: none; }
     }
+    #mobileControls {
+      position: fixed;
+      inset: auto 0 max(12px, env(safe-area-inset-bottom)) 0;
+      height: 188px;
+      z-index: 9;
+      pointer-events: none;
+      display: none;
+    }
+    #mobileControls.show { display: block; }
+    #mobileStick {
+      position: absolute;
+      left: max(16px, env(safe-area-inset-left));
+      bottom: 10px;
+      width: 124px;
+      height: 124px;
+      border-radius: 50%;
+      border: 1px solid rgba(245,196,79,.38);
+      background: rgba(7, 7, 11, .38);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.16), 0 12px 30px rgba(0,0,0,.25);
+      pointer-events: auto;
+      touch-action: none;
+      backdrop-filter: blur(8px);
+    }
+    #mobileStickKnob {
+      position: absolute;
+      left: 38px;
+      top: 38px;
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      background: linear-gradient(180deg, #ffffff, #f5c44f);
+      box-shadow: 0 8px 18px rgba(0,0,0,.36);
+    }
+    #mobileButtons {
+      position: absolute;
+      right: max(14px, env(safe-area-inset-right));
+      bottom: 8px;
+      display: grid;
+      grid-template-columns: repeat(3, 64px);
+      gap: 9px;
+      pointer-events: auto;
+      touch-action: none;
+    }
+    #mobileButtons button {
+      width: 64px;
+      height: 50px;
+      border: 1px solid rgba(245,196,79,.34);
+      border-radius: 14px;
+      background: rgba(10,10,18,.52);
+      color: white;
+      font-weight: 900;
+      font-size: 11px;
+      letter-spacing: 0;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.14), 0 10px 24px rgba(0,0,0,.22);
+      backdrop-filter: blur(8px);
+    }
+    #mobileButtons button.isDown {
+      transform: translateY(1px) scale(.98);
+      background: rgba(245,196,79,.72);
+      color: #07070b;
+    }
+    #mobileHint {
+      position: fixed;
+      left: 50%;
+      bottom: max(204px, calc(env(safe-area-inset-bottom) + 198px));
+      transform: translateX(-50%);
+      padding: 8px 11px;
+      border-radius: 14px;
+      border: 1px solid rgba(255,255,255,.16);
+      background: rgba(7,7,11,.42);
+      color: rgba(255,255,255,.82);
+      font-size: 12px;
+      font-weight: 800;
+      z-index: 9;
+      pointer-events: none;
+      display: none;
+      backdrop-filter: blur(8px);
+      white-space: nowrap;
+    }
+    #mobileHint.show { display: block; }
+    @media (pointer: coarse), (max-width: 900px) {
+      #lockHint { display: none !important; }
+      #crosshair { display: none; }
+    }
+    @media (max-width: 700px) {
+      #mobileButtons { grid-template-columns: repeat(3, 58px); gap: 7px; }
+      #mobileButtons button { width: 58px; height: 48px; font-size: 10px; }
+      #mobileStick { width: 112px; height: 112px; }
+      #mobileStickKnob { left: 34px; top: 34px; width: 44px; height: 44px; }
+    }
   </style>
 </head>
 <body>
@@ -511,6 +601,19 @@
     <h1 id="winner">Victory!</h1>
     <p>Press <kbd>R</kbd> to restart the duel, or <kbd>M</kbd> for mode select.</p>
   </div>
+  <div id="mobileHint">Drag right side to look</div>
+  <div id="mobileControls" aria-label="Mobile controls">
+    <div id="mobileStick" aria-label="Move joystick"><div id="mobileStickKnob"></div></div>
+    <div id="mobileButtons">
+      <button type="button" data-mobile-key="ShiftLeft">RUN</button>
+      <button type="button" data-mobile-key="Space">JUMP</button>
+      <button type="button" data-mobile-key="KeyF">HIT</button>
+      <button type="button" data-mobile-key="KeyG">USE</button>
+      <button type="button" data-mobile-key="KeyQ">TRAP</button>
+      <button type="button" data-mobile-key="KeyE">CANNON</button>
+    </div>
+  </div>
+
 
 <script>
 (() => {
@@ -882,6 +985,99 @@
   });
   addEventListener('blur', () => { tabHeld = false; });
   function justPressed(code) { return keys[code] && !previousKeys[code]; }
+  const mobileControls = document.getElementById('mobileControls');
+  const mobileHint = document.getElementById('mobileHint');
+  const mobileStick = document.getElementById('mobileStick');
+  const mobileStickKnob = document.getElementById('mobileStickKnob');
+  const mobileButtons = Array.from(document.querySelectorAll('[data-mobile-key]'));
+  const isTouchDevice = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+  const mobileMoveKeys = ['KeyW', 'KeyA', 'KeyS', 'KeyD'];
+  const mobileLook = { id: null, x: 0, y: 0 };
+  const mobileStickState = { id: null };
+
+  function setMobileKey(code, down) { keys[code] = down; }
+  function clearMobileMove() { for (const code of mobileMoveKeys) keys[code] = false; }
+
+  function setMobileStick(e) {
+    const rect = mobileStick.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    let dx = e.clientX - cx;
+    let dy = e.clientY - cy;
+    const max = rect.width * 0.34;
+    const len = Math.hypot(dx, dy);
+    if (len > max) { dx = dx / len * max; dy = dy / len * max; }
+    mobileStickKnob.style.transform = 'translate(' + dx + 'px, ' + dy + 'px)';
+    clearMobileMove();
+    const dead = max * 0.24;
+    if (dy < -dead) keys.KeyW = true;
+    if (dy > dead) keys.KeyS = true;
+    if (dx < -dead) keys.KeyA = true;
+    if (dx > dead) keys.KeyD = true;
+  }
+
+  function clearMobileStick() {
+    mobileStickState.id = null;
+    mobileStickKnob.style.transform = '';
+    clearMobileMove();
+  }
+
+  if (isTouchDevice) {
+    mobileControls.classList.add('show');
+    mobileHint.classList.add('show');
+    setTimeout(() => mobileHint.classList.remove('show'), 4500);
+    mobileStick.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      mobileStickState.id = e.pointerId;
+      mobileStick.setPointerCapture(e.pointerId);
+      setMobileStick(e);
+    });
+    mobileStick.addEventListener('pointermove', e => { if (e.pointerId === mobileStickState.id) setMobileStick(e); });
+    mobileStick.addEventListener('pointerup', e => { if (e.pointerId === mobileStickState.id) clearMobileStick(); });
+    mobileStick.addEventListener('pointercancel', clearMobileStick);
+
+    for (const btn of mobileButtons) {
+      const code = btn.dataset.mobileKey;
+      btn.addEventListener('pointerdown', e => {
+        e.preventDefault();
+        btn.setPointerCapture(e.pointerId);
+        btn.classList.add('isDown');
+        setMobileKey(code, true);
+      });
+      const release = () => { btn.classList.remove('isDown'); setMobileKey(code, false); };
+      btn.addEventListener('pointerup', release);
+      btn.addEventListener('pointercancel', release);
+      btn.addEventListener('lostpointercapture', release);
+    }
+
+    canvas.addEventListener('pointerdown', e => {
+      if (e.target !== canvas || e.clientX < innerWidth * 0.36 || menuOpen || gameOver || awaitingBuffChoice) return;
+      mobileLook.id = e.pointerId;
+      mobileLook.x = e.clientX;
+      mobileLook.y = e.clientY;
+      canvas.setPointerCapture(e.pointerId);
+    });
+    canvas.addEventListener('pointermove', e => {
+      if (e.pointerId !== mobileLook.id || menuOpen || gameOver || awaitingBuffChoice) return;
+      const dx = e.clientX - mobileLook.x;
+      const dy = e.clientY - mobileLook.y;
+      mobileLook.x = e.clientX;
+      mobileLook.y = e.clientY;
+      yaw -= dx * 0.006;
+      pitch = clamp(pitch - dy * 0.004, -0.62, 0.42);
+      if (players) {
+        const hero = players[gameMode === 'online' ? localPlayerId : 0];
+        if (hero) hero.heading = yaw;
+      }
+    });
+    canvas.addEventListener('pointerup', e => { if (e.pointerId === mobileLook.id) mobileLook.id = null; });
+    canvas.addEventListener('pointercancel', e => { if (e.pointerId === mobileLook.id) mobileLook.id = null; });
+    addEventListener('blur', () => {
+      clearMobileStick();
+      for (const btn of mobileButtons) setMobileKey(btn.dataset.mobileKey, false);
+    });
+  }
+
 
   let players, projectiles, particles, crates, pickups, traps, gameOver, camera, time, pickupSpawnTimer, oilSpills, stageHazards;
   let pendingRespawnBuffPlayerId = null;
