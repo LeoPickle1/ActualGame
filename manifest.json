@@ -1,0 +1,19 @@
+{
+  "name": "Top Hat Tussle 3D",
+  "short_name": "Tussle 3D",
+  "description": "A 3D party brawler set up for iPhone home-screen play.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#07070b",
+  "theme_color": "#07070b",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
